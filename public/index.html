@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FPS Game Log Analyzer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a1a2e; color: #eee; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { text-align: center; color: #16c79a; margin-bottom: 30px; }
+        .upload-section { background: #16213e; padding: 20px; border-radius: 8px; margin-bottom: 30px; }
+        .upload-section input[type="file"] { margin-right: 10px; }
+        button { background: #16c79a; color: #fff; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #13a87e; }
+        .section { background: #16213e; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        h2 { color: #16c79a; margin-bottom: 15px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #0f3460; }
+        th { background: #0f3460; color: #16c79a; }
+        tr:hover { background: #0f3460; }
+        .award { background: #ffd700; color: #000; padding: 2px 8px; border-radius: 3px; font-size: 12px; margin-left: 5px; }
+        .perfect { background: #16c79a; }
+        .rampage { background: #ff6b6b; }
+        select { padding: 8px; border-radius: 4px; margin-right: 10px; background: #0f3460; color: #fff; border: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 FPS Game Log Analyzer</h1>
+        
+        <div class="upload-section">
+            <h2>Upload Log File</h2>
+            <input type="file" id="logFile" accept=".txt,.log">
+            <button onclick="uploadLog()">Upload</button>
+            <span id="uploadStatus"></span>
+        </div>
+
+        <div class="section">
+            <h2>Match Ranking</h2>
+            <select id="matchSelect" onchange="loadMatchRanking()">
+                <option value="">Select a match...</option>
+            </select>
+            <div id="matchRanking"></div>
+        </div>
+
+        <div class="section">
+            <h2>Global Ranking</h2>
+            <div id="globalRanking"></div>
+        </div>
+    </div>
+
+    <script>
+        async function uploadLog() {
+            const fileInput = document.getElementById('logFile');
+            const status = document.getElementById('uploadStatus');
+            
+            if (!fileInput.files[0]) {
+                status.textContent = 'Please select a file';
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('logFile', fileInput.files[0]);
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    status.textContent = '✓ Log uploaded successfully!';
+                    status.style.color = '#16c79a';
+                    loadMatches();
+                    loadGlobalRanking();
+                } else {
+                    status.textContent = '✗ Upload failed';
+                    status.style.color = '#ff6b6b';
+                }
+            } catch (error) {
+                status.textContent = '✗ Error: ' + error.message;
+                status.style.color = '#ff6b6b';
+            }
+        }
+
+        async function loadMatches() {
+            try {
+                const response = await fetch('/api/matches');
+                const matches = await response.json();
+                
+                const select = document.getElementById('matchSelect');
+                select.innerHTML = '<option value="">Select a match...</option>';
+                
+                matches.forEach(match => {
+                    const option = document.createElement('option');
+                    option.value = match.id;
+                    option.textContent = `Match ${match.id}`;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading matches:', error);
+            }
+        }
+
+        async function loadMatchRanking() {
+            const matchId = document.getElementById('matchSelect').value;
+            if (!matchId) return;
+
+            try {
+                const response = await fetch(`/api/matches/${matchId}/ranking`);
+                const ranking = await response.json();
+                
+                let html = '<table><tr><th>Rank</th><th>Player</th><th>Kills</th><th>Deaths</th><th>Weapon</th><th>Streak</th><th>Awards</th></tr>';
+                
+                ranking.forEach((player, index) => {
+                    let awards = '';
+                    if (player.perfectGame) awards += '<span class="award perfect">Perfect Game</span>';
+                    if (player.rampage) awards += '<span class="award rampage">Rampage</span>';
+                    
+                    html += `<tr>
+                        <td>${index + 1}</td>
+                        <td>${player.player}</td>
+                        <td>${player.kills}</td>
+                        <td>${player.deaths}</td>
+                        <td>${player.favoriteWeapon || '-'}</td>
+                        <td>${player.maxStreak}</td>
+                        <td>${awards}</td>
+                    </tr>`;
+                });
+                
+                html += '</table>';
+                document.getElementById('matchRanking').innerHTML = html;
+            } catch (error) {
+                console.error('Error loading match ranking:', error);
+            }
+        }
+
+        async function loadGlobalRanking() {
+            try {
+                const response = await fetch('/api/ranking/global');
+                const ranking = await response.json();
+                
+                let html = '<table><tr><th>Rank</th><th>Player</th><th>Total Kills</th><th>Total Deaths</th><th>Matches</th><th>Wins</th><th>Perfect Games</th><th>Rampages</th></tr>';
+                
+                ranking.forEach((player, index) => {
+                    html += `<tr>
+                        <td>${index + 1}</td>
+                        <td>${player.player}</td>
+                        <td>${player.totalKills}</td>
+                        <td>${player.totalDeaths}</td>
+                        <td>${player.matchesPlayed}</td>
+                        <td>${player.matchesWon}</td>
+                        <td>${player.perfectGames}</td>
+                        <td>${player.rampages}</td>
+                    </tr>`;
+                });
+                
+                html += '</table>';
+                document.getElementById('globalRanking').innerHTML = html;
+            } catch (error) {
+                console.error('Error loading global ranking:', error);
+            }
+        }
+
+        // Load data on page load
+        loadMatches();
+        loadGlobalRanking();
+    </script>
+</body>
+</html>
